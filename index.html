@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sandra's Water Station — Analytics Dashboard</title>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- PapaParse for CSV parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>SANDRA'S</h1>
+        <p class="muted">Water Station</p>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-view="dashboard">Dashboard</button>
+        <button class="nav-btn" data-view="equipment">Equipment</button>
+        <button class="nav-btn" data-view="maintenance">Maintenance Logs</button>
+        <button class="nav-btn" data-view="quality">Water Quality</button>
+        <button class="nav-btn" data-view="forecast">Forecasts & Anomalies</button>
+        <button class="nav-btn" data-view="reports">Reports</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <small>v1.0 • Front-end prototype</small>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- HEADER -->
+      <header class="topbar">
+        <div>
+          <h2 id="page-title">Dashboard</h2>
+          <p class="muted" id="page-sub">ARIMA maintenance forecast • LGU quality records • IsolationForest anomalies</p>
+        </div>
+        <div class="top-actions">
+          <button class="btn" id="btn-open-add-equipment">+ Add Equipment</button>
+          <button class="btn btn-ghost" id="btn-refresh">Refresh</button>
+        </div>
+      </header>
+
+      <!-- VIEWS -->
+      <section class="view active" id="dashboard">
+        <div class="grid">
+          <div class="card">
+            <h3>Maintenance Forecast Overview</h3>
+            <canvas id="chart-maint-forecast" height="160"></canvas>
+            <p class="muted small">Forecasted remaining useful life (mocked ARIMA output)</p>
+          </div>
+
+          <div class="card">
+            <h3>Quality Anomalies (Recent LGU Reports)</h3>
+            <canvas id="chart-anomalies" height="160"></canvas>
+            <p class="muted small">Anomaly score distribution (mocked IsolationForest result)</p>
+          </div>
+
+          <div class="card card-stats">
+            <div>
+              <h4 id="stat-equip-count">-</h4>
+              <p class="muted">Equipment items</p>
+            </div>
+            <div>
+              <h4 id="stat-next-maint">-</h4>
+              <p class="muted">Next predicted maintenance</p>
+            </div>
+            <div>
+              <h4 id="stat-anom-count">-</h4>
+              <p class="muted">Recent anomalies</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Recent Maintenance Activities</h3>
+            <table class="table" id="recent-maint-table">
+              <thead><tr><th>Date</th><th>Equipment</th><th>Hours Used</th><th>Notes</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h3>Latest LGU Water Quality Records</h3>
+            <table class="table" id="recent-quality-table">
+              <thead><tr><th>Date</th><th>Inspector</th><th>pH</th><th>Turbidity</th><th>Chlorine</th><th>Flag</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="equipment">
+        <div class="panel">
+          <div class="panel-left">
+            <h3>Equipment List</h3>
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+              <input id="search-equipment" type="text" placeholder="Search equipment..." />
+              <button id="btn-add-equipment" class="btn">Add</button>
+            </div>
+            <table class="table" id="equipment-table">
+              <thead><tr><th>Name</th><th>Model</th><th>Installed</th><th>Actions</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel-right">
+            <h3>Selected Equipment</h3>
+            <div id="selected-equipment-details">
+              <p class="muted">Select an equipment from the list to view or edit details.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="maintenance">
+        <div class="panel">
+          <div class="panel-left">
+            <h3>Maintenance Logs</h3>
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+              <select id="filter-equip-maint"></select>
+              <input id="search-maint" type="text" placeholder="Search logs..." />
+            </div>
+            <table class="table" id="maintenance-table">
+              <thead><tr><th>Date</th><th>Equipment</th><th>Hours Used</th><th>Description</th><th>Actions</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel-right">
+            <h3>Add Maintenance Log</h3>
+            <form id="form-maint">
+              <label>Equipment
+                <select id="maint-equip"></select>
+              </label>
+              <label>Date<input type="date" id="maint-date" required></label>
+              <label>Hours Used<input type="number" id="maint-hours" step="0.1" required></label>
+              <label>Description<textarea id="maint-desc" rows="4"></textarea></label>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <button class="btn" type="submit">Add Log</button>
+                <button class="btn btn-ghost" type="button" id="maint-reset">Reset</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="quality">
+        <div class="panel">
+          <div class="panel-left">
+            <h3>LGU Water Quality Records</h3>
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+              <input id="search-quality" type="text" placeholder="Search quality records..." />
+              <button id="btn-flagged-only" class="btn btn-ghost">Show Flagged</button>
+            </div>
+            <table class="table" id="quality-table">
+              <thead><tr><th>Date</th><th>Inspector</th><th>pH</th><th>Turbidity</th><th>Chlorine</th><th>Flag</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel-right">
+            <h3>Upload LGU CSV</h3>
+            <p class="muted">CSV columns: date,inspector,ph,turbidity,chlorine,notes</p>
+            <input type="file" id="csv-file" accept=".csv" />
+            <div style="height:10px"></div>
+            <button id="btn-parse" class="btn">Parse & Analyze</button>
+            <div style="height:10px"></div>
+            <button id="btn-clear-quality" class="btn btn-ghost">Clear Records</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="forecast">
+        <div class="grid">
+          <div class="card">
+            <h3>Equipment Forecast Detail (ARIMA)</h3>
+            <label>Select Equipment
+              <select id="forecast-equip"></select>
+            </label>
+            <canvas id="chart-forecast-detail" height="200"></canvas>
+            <p class="muted small">Model: ARIMA (mocked/resampled on client)</p>
+          </div>
+
+          <div class="card">
+            <h3>Water Quality Anomaly Detail (IsolationForest)</h3>
+            <p class="muted small">Records flagged as anomalies are highlighted in red in the table view.</p>
+            <table class="table" id="anomaly-detail-table">
+              <thead><tr><th>Date</th><th>pH</th><th>Turbidity</th><th>Chlorine</th><th>Score</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="reports">
+        <div class="card">
+          <h3>Generate Reports</h3>
+          <p class="muted">Export current tables to CSV (client-side simulated).</p>
+          <div style="display:flex; gap:10px; margin-top:12px;">
+            <button id="export-equip" class="btn">Export Equipment CSV</button>
+            <button id="export-maint" class="btn">Export Maintenance CSV</button>
+            <button id="export-quality" class="btn">Export Quality CSV</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <small>Prototype UI — Sandra's Water Station • For demonstration only</small>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal: Add / Edit Equipment -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal">
+      <h3 id="modal-title">Add Equipment</h3>
+      <form id="form-equipment-modal">
+        <label>Name <input type="text" id="modal-eq-name" required></label>
+        <label>Model <input type="text" id="modal-eq-model"></label>
+        <label>Install Date <input type="date" id="modal-eq-install"></label>
+        <label>Notes <textarea id="modal-eq-notes" rows="3"></textarea></label>
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button class="btn" type="submit">Save</button>
+          <button class="btn btn-ghost" id="modal-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
